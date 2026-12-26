@@ -34,7 +34,7 @@ window.SITE_CATALOG = [
     name: "minorinhktaxi",
     type: "遊戲",
     subType: "駕駛",
-    cover: "",
+    cover: "./IMG_3900.jpeg",
     addedAt: "2026-12-26",
     tags: ["的士", "香港", "駕駛" ],
     summary: "以香港島街道與接單為主題的駕駛模擬小遊戲。",
