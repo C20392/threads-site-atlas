@@ -67,7 +67,7 @@
           <button id="clearVisitedBtn" class="btn-ghost" type="button">清除已看過紀錄</button>
           <button id="exportDraftBtn" class="btn-secondary" type="button">產生新增項目 JSON</button>
         </div>
-        <textarea id="draftOutput" class="draft-box" rows="8" readonly placeholder="按「產生新增項目 JSON」後可複製到 data.js"></textarea>
+        <textarea id="draftOutput" class="draft-box" rows="9" readonly placeholder="按「產生新增項目 JSON」後可複製到 data.js"></textarea>
       </div>
     </section>
 
@@ -75,7 +75,7 @@
     <section id="viewGuide" class="view">
       <div class="panel">
         <h2>收錄說明</h2>
-        <p>在 <code>data.js</code> 的 <code>SITE_CATALOG</code> 新增一筆物件即可擴充，<code>type</code> 可填「模擬」、「查詢」、「工具」或「遊戲」，有需要細分可加 <code>subType</code>（例如「鐵路探索」）。</p>
+        <p>在 <code>data.js</code> 的 <code>SITE_CATALOG</code> 新增一筆物件即可擴充；封面圖可放於 <code>covers/</code> 並填 <code>cover</code> 路徑，<code>type</code> 可填「模擬」、「查詢」、「工具」或「遊戲」，有需要細分可加 <code>subType</code>。</p>
       </div>
     </section>
   </main>
@@ -114,6 +114,14 @@
       exportDraftBtn: document.getElementById("exportDraftBtn"),
       draftOutput: document.getElementById("draftOutput")
     };
+
+    function escapeAttr(val) {
+      return String(val || "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
 
     function loadVisited() {
       try {
@@ -176,9 +184,9 @@
       els.recentList.innerHTML = items
         .map(
           (item) => `
-            <button class="recent-item" type="button" data-id="${item.id}">
-              <span class="recent-name">${item.name}</span>
-              ${item.addedAt ? `<span class="recent-date">${item.addedAt}</span>` : ""}
+            <button class="recent-item" type="button" data-id="${escapeAttr(item.id)}">
+              <span class="recent-name">${escapeAttr(item.name)}</span>
+              ${item.addedAt ? `<span class="recent-date">${escapeAttr(item.addedAt)}</span>` : ""}
             </button>
           `
         )
@@ -200,7 +208,7 @@
       els.typeFilters.innerHTML = types
         .map(
           (t) =>
-            `<button class="chip ${state.type === t ? "active" : ""}" type="button" data-type="${t}">${t}</button>`
+            `<button class="chip ${state.type === t ? "active" : ""}" type="button" data-type="${escapeAttr(t)}">${escapeAttr(t)}</button>`
         )
         .join("");
 
@@ -241,7 +249,7 @@
       els.subTypeFilters.innerHTML = list
         .map(
           (st) =>
-            `<button class="chip chip-sub ${state.subType === st ? "active" : ""}" type="button" data-subtype="${st}">${st}</button>`
+            `<button class="chip chip-sub ${state.subType === st ? "active" : ""}" type="button" data-subtype="${escapeAttr(st)}">${escapeAttr(st)}</button>`
         )
         .join("");
 
@@ -257,7 +265,7 @@
     function renderGrid() {
       const items = getFilteredItems();
       const total = getCatalog().length;
-      els.statsText.textContent = `顯示 ${items.length} / ${total} 項・已看過 ${state.visited.size} 項`;
+      els.statsText.textContent = `總共收錄 ${total} 個・顯示 ${items.length} 個・已看過 ${state.visited.size} 個`;
       els.unseenOnlyBtn.classList.toggle("active", state.unseenOnly);
       els.recentOnlyBtn.classList.toggle("active", state.recentOnly);
 
@@ -273,28 +281,44 @@
           const badgeLabel = item.subType
             ? `${item.type || "未分類"}・${item.subType}`
             : (item.type || "未分類");
+          const coverHtml = item.cover
+            ? `<img class="card-cover" src="${escapeAttr(item.cover)}" alt="${escapeAttr(item.name)}" loading="lazy" />`
+            : `<div class="card-cover card-cover-placeholder">${escapeAttr(item.type || "網站")}</div>`;
           const tagsHtml = (item.tags || [])
-            .map((t) => `<button class="tag tag-btn" type="button" data-tag="${t}">${t}</button>`)
+            .map((t) => `<button class="tag tag-btn" type="button" data-tag="${escapeAttr(t)}">${escapeAttr(t)}</button>`)
             .join("");
 
           return `
             <article class="card">
+              ${coverHtml}
               <div class="card-top">
-                <span class="type-badge">${badgeLabel}</span>
+                <span class="type-badge">${escapeAttr(badgeLabel)}</span>
                 ${fresh ? '<span class="new-badge">NEW</span>' : ""}
                 ${seen ? '<span class="seen-badge">已看過</span>' : ""}
               </div>
-              <h3>${item.name}</h3>
-              <p>${item.summary || ""}</p>
-              ${item.addedAt ? `<div class="card-date">收錄日期：${item.addedAt}</div>` : ""}
+              <h3>${escapeAttr(item.name)}</h3>
+              <p>${escapeAttr(item.summary || "")}</p>
+              ${item.addedAt ? `<div class="card-date">收錄日期：${escapeAttr(item.addedAt)}</div>` : ""}
               <div class="tags">${tagsHtml}</div>
-              <a class="open-link" href="${item.url}" target="_blank" rel="noopener noreferrer" data-id="${item.id}">
+              <a class="open-link" href="${escapeAttr(item.url)}" target="_blank" rel="noopener noreferrer" data-id="${escapeAttr(item.id)}">
                 開啟網站
               </a>
             </article>
           `;
         })
         .join("");
+
+      els.catalogGrid.querySelectorAll(".card-cover").forEach((el) => {
+        if (el.tagName !== "IMG") return;
+        el.addEventListener("error", () => {
+          const card = el.closest(".card");
+          const fallbackLabel = card?.querySelector(".type-badge")?.textContent?.split("・")[0] || "網站";
+          const placeholder = document.createElement("div");
+          placeholder.className = "card-cover card-cover-placeholder";
+          placeholder.textContent = fallbackLabel;
+          el.replaceWith(placeholder);
+        });
+      });
 
       els.catalogGrid.querySelectorAll(".tag-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -386,6 +410,7 @@
         type: "遊戲",
         subType: "鐵路探索",
         addedAt: today,
+        cover: "./covers/new-site-id.jpg",
         tags: ["免安裝", "靜態頁"],
         summary: "一句說明用途。",
         url: "https://example.com"
