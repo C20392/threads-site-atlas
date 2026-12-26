@@ -25,7 +25,7 @@ window.SITE_CATALOG = [
     type: "查詢",
     subType: "鐵路",
     addedAt: "2026-12-26",
-    tags: ["鐵路" "資訊" "捷運" ],
+    tags: ["鐵路", "資訊", "捷運" ],
     summary: "可以查看台灣的鐵路資訊。",
     url: "https://railisland.tw"
   }
