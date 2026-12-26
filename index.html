@@ -27,16 +27,32 @@
     <section id="viewAtlas" class="view active">
       <div class="hero">
         <h1>脆上網站圖鑑</h1>
-        <p>收錄模擬器、查詢工具、單檔互動頁與網頁小遊戲，按類型或關鍵字快速翻閱。</p>
+        <p>收錄模擬器、查詢工具、單檔互動頁與網頁小遊戲，按分類、小分類、標籤或關鍵字快速尋找。</p>
         <div class="hero-actions">
           <button id="randomBtn" class="btn-primary" type="button">隨機開一個未看過</button>
           <span id="statsText" class="stats-pill">載入中...</span>
         </div>
       </div>
 
+      <div class="recent-strip" aria-label="最近更新">
+        <div class="recent-head">
+          <span class="recent-title">最近更新</span>
+          <button id="recentOnlyBtn" class="chip" type="button">只看 7 日內</button>
+        </div>
+        <div id="recentList" class="recent-list"></div>
+      </div>
+
       <div class="filter-bar">
-        <input id="searchInput" type="search" placeholder="搜尋名稱、標籤或簡介..." />
+        <div class="search-wrap">
+          <input id="searchInput" type="search" placeholder="尋找名稱、分類、小分類、標籤或簡介..." />
+          <button id="clearSearchBtn" class="btn-ghost btn-sm" type="button">清除</button>
+        </div>
         <div id="typeFilters" class="type-filters" role="group" aria-label="類型篩選"></div>
+        <div id="subTypeFilters" class="subtype-filters" role="group" aria-label="小分類篩選" style="display:none;"></div>
+        <div class="quick-filters">
+          <button id="unseenOnlyBtn" class="chip" type="button">只看未看過</button>
+          <button id="resetFiltersBtn" class="btn-ghost btn-sm" type="button">重設篩選</button>
+        </div>
       </div>
 
       <div id="catalogGrid" class="grid"></div>
@@ -46,12 +62,12 @@
     <section id="viewPanel" class="view">
       <div class="panel">
         <h2>控制面板</h2>
-        <p>管理本地瀏覽紀錄與預設篩選，不依賴外部計數器。</p>
+        <p>管理本地瀏覽紀錄與產生新項目草稿，不依賴外部計數器。</p>
         <div class="action-row">
           <button id="clearVisitedBtn" class="btn-ghost" type="button">清除已看過紀錄</button>
           <button id="exportDraftBtn" class="btn-secondary" type="button">產生新增項目 JSON</button>
         </div>
-        <textarea id="draftOutput" class="draft-box" rows="6" readonly placeholder="按「產生新增項目 JSON」後可複製到 data.js"></textarea>
+        <textarea id="draftOutput" class="draft-box" rows="8" readonly placeholder="按「產生新增項目 JSON」後可複製到 data.js"></textarea>
       </div>
     </section>
 
@@ -59,7 +75,7 @@
     <section id="viewGuide" class="view">
       <div class="panel">
         <h2>收錄說明</h2>
-        <p>在 <code>data.js</code> 的 <code>SITE_CATALOG</code> 新增一筆物件即可擴充，<code>type</code> 可填「模擬」、「查詢」、「工具」或「遊戲」。</p>
+        <p>在 <code>data.js</code> 的 <code>SITE_CATALOG</code> 新增一筆物件即可擴充，<code>type</code> 可填「模擬」、「查詢」、「工具」或「遊戲」，有需要細分可加 <code>subType</code>（例如「鐵路探索」）。</p>
       </div>
     </section>
   </main>
@@ -70,7 +86,10 @@
 
     const state = {
       type: "全部",
+      subType: "全部",
       query: "",
+      unseenOnly: false,
+      recentOnly: false,
       visited: new Set()
     };
 
@@ -82,8 +101,14 @@
       viewGuide: document.getElementById("viewGuide"),
       randomBtn: document.getElementById("randomBtn"),
       statsText: document.getElementById("statsText"),
+      recentList: document.getElementById("recentList"),
+      recentOnlyBtn: document.getElementById("recentOnlyBtn"),
+      unseenOnlyBtn: document.getElementById("unseenOnlyBtn"),
+      resetFiltersBtn: document.getElementById("resetFiltersBtn"),
       searchInput: document.getElementById("searchInput"),
+      clearSearchBtn: document.getElementById("clearSearchBtn"),
       typeFilters: document.getElementById("typeFilters"),
+      subTypeFilters: document.getElementById("subTypeFilters"),
       catalogGrid: document.getElementById("catalogGrid"),
       clearVisitedBtn: document.getElementById("clearVisitedBtn"),
       exportDraftBtn: document.getElementById("exportDraftBtn"),
@@ -103,20 +128,75 @@
       } catch (_) {}
     }
 
+    function isRecentItem(addedAt) {
+      if (!addedAt) return false;
+      const d = new Date(addedAt).getTime();
+      if (Number.isNaN(d)) return false;
+      const diffDays = (Date.now() - d) / (1000 * 60 * 60 * 24);
+      return diffDays >= 0 && diffDays <= 7;
+    }
+
+    function getCatalog() {
+      return Array.isArray(window.SITE_CATALOG) ? window.SITE_CATALOG : [];
+    }
+
     function getFilteredItems() {
       const q = state.query.trim().toLowerCase();
-      return (window.SITE_CATALOG || []).filter((item) => {
+      return getCatalog().filter((item) => {
         const matchType = state.type === "全部" || item.type === state.type;
-        const hay = [item.name, item.type, item.summary, ...(item.tags || [])]
+        const matchSub = state.subType === "全部" || item.subType === state.subType;
+        const hay = [
+          item.name,
+          item.type,
+          item.subType || "",
+          item.addedAt || "",
+          item.summary,
+          ...(item.tags || [])
+        ]
           .join(" ")
           .toLowerCase();
         const matchQuery = !q || hay.includes(q);
-        return matchType && matchQuery;
+        const matchUnseen = !state.unseenOnly || !state.visited.has(item.id);
+        const matchRecent = !state.recentOnly || isRecentItem(item.addedAt);
+        return matchType && matchSub && matchQuery && matchUnseen && matchRecent;
+      });
+    }
+
+    function renderRecentStrip() {
+      const items = getCatalog()
+        .slice()
+        .sort((a, b) => String(b.addedAt || "").localeCompare(String(a.addedAt || "")))
+        .slice(0, 3);
+
+      if (!items.length) {
+        els.recentList.innerHTML = `<span class="muted">尚無收錄項目</span>`;
+        return;
+      }
+
+      els.recentList.innerHTML = items
+        .map(
+          (item) => `
+            <button class="recent-item" type="button" data-id="${item.id}">
+              <span class="recent-name">${item.name}</span>
+              ${item.addedAt ? `<span class="recent-date">${item.addedAt}</span>` : ""}
+            </button>
+          `
+        )
+        .join("");
+
+      els.recentList.querySelectorAll(".recent-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = getCatalog().find((i) => i.id === btn.dataset.id);
+          if (!target) return;
+          state.query = target.name;
+          els.searchInput.value = target.name;
+          renderGrid();
+        });
       });
     }
 
     function renderTypeFilters() {
-      const types = ["全部", ...new Set((window.SITE_CATALOG || []).map((i) => i.type))];
+      const types = ["全部", ...new Set(getCatalog().map((i) => i.type).filter(Boolean))];
       els.typeFilters.innerHTML = types
         .map(
           (t) =>
@@ -127,7 +207,48 @@
       els.typeFilters.querySelectorAll(".chip").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.type = btn.dataset.type;
+          state.subType = "全部";
           renderTypeFilters();
+          renderSubTypeFilters();
+          renderGrid();
+        });
+      });
+    }
+
+    function renderSubTypeFilters() {
+      if (state.type === "全部") {
+        els.subTypeFilters.style.display = "none";
+        els.subTypeFilters.innerHTML = "";
+        return;
+      }
+
+      const subTypes = [
+        ...new Set(
+          getCatalog()
+            .filter((i) => i.type === state.type && i.subType)
+            .map((i) => i.subType)
+        )
+      ];
+
+      if (!subTypes.length) {
+        els.subTypeFilters.style.display = "none";
+        els.subTypeFilters.innerHTML = "";
+        return;
+      }
+
+      const list = ["全部", ...subTypes];
+      els.subTypeFilters.style.display = "flex";
+      els.subTypeFilters.innerHTML = list
+        .map(
+          (st) =>
+            `<button class="chip chip-sub ${state.subType === st ? "active" : ""}" type="button" data-subtype="${st}">${st}</button>`
+        )
+        .join("");
+
+      els.subTypeFilters.querySelectorAll(".chip-sub").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.subType = btn.dataset.subtype;
+          renderSubTypeFilters();
           renderGrid();
         });
       });
@@ -135,8 +256,10 @@
 
     function renderGrid() {
       const items = getFilteredItems();
-      const total = (window.SITE_CATALOG || []).length;
-      els.statsText.textContent = `收錄 ${total} 項・已看過 ${state.visited.size} 項`;
+      const total = getCatalog().length;
+      els.statsText.textContent = `顯示 ${items.length} / ${total} 項・已看過 ${state.visited.size} 項`;
+      els.unseenOnlyBtn.classList.toggle("active", state.unseenOnly);
+      els.recentOnlyBtn.classList.toggle("active", state.recentOnly);
 
       if (!items.length) {
         els.catalogGrid.innerHTML = `<div class="panel empty">找不到符合條件的網站。</div>`;
@@ -146,15 +269,24 @@
       els.catalogGrid.innerHTML = items
         .map((item) => {
           const seen = state.visited.has(item.id);
-          const tagsHtml = (item.tags || []).map((t) => `<span class="tag">${t}</span>`).join("");
+          const fresh = isRecentItem(item.addedAt);
+          const badgeLabel = item.subType
+            ? `${item.type || "未分類"}・${item.subType}`
+            : (item.type || "未分類");
+          const tagsHtml = (item.tags || [])
+            .map((t) => `<button class="tag tag-btn" type="button" data-tag="${t}">${t}</button>`)
+            .join("");
+
           return `
             <article class="card">
               <div class="card-top">
-                <span class="type-badge">${item.type}</span>
+                <span class="type-badge">${badgeLabel}</span>
+                ${fresh ? '<span class="new-badge">NEW</span>' : ""}
                 ${seen ? '<span class="seen-badge">已看過</span>' : ""}
               </div>
               <h3>${item.name}</h3>
-              <p>${item.summary}</p>
+              <p>${item.summary || ""}</p>
+              ${item.addedAt ? `<div class="card-date">收錄日期：${item.addedAt}</div>` : ""}
               <div class="tags">${tagsHtml}</div>
               <a class="open-link" href="${item.url}" target="_blank" rel="noopener noreferrer" data-id="${item.id}">
                 開啟網站
@@ -163,6 +295,14 @@
           `;
         })
         .join("");
+
+      els.catalogGrid.querySelectorAll(".tag-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.query = btn.dataset.tag;
+          els.searchInput.value = btn.dataset.tag;
+          renderGrid();
+        });
+      });
 
       els.catalogGrid.querySelectorAll(".open-link").forEach((link) => {
         link.addEventListener("click", () => {
@@ -192,8 +332,36 @@
       renderGrid();
     });
 
+    els.clearSearchBtn.addEventListener("click", () => {
+      state.query = "";
+      els.searchInput.value = "";
+      renderGrid();
+    });
+
+    els.unseenOnlyBtn.addEventListener("click", () => {
+      state.unseenOnly = !state.unseenOnly;
+      renderGrid();
+    });
+
+    els.recentOnlyBtn.addEventListener("click", () => {
+      state.recentOnly = !state.recentOnly;
+      renderGrid();
+    });
+
+    els.resetFiltersBtn.addEventListener("click", () => {
+      state.type = "全部";
+      state.subType = "全部";
+      state.query = "";
+      state.unseenOnly = false;
+      state.recentOnly = false;
+      els.searchInput.value = "";
+      renderTypeFilters();
+      renderSubTypeFilters();
+      renderGrid();
+    });
+
     els.randomBtn.addEventListener("click", () => {
-      const list = window.SITE_CATALOG || [];
+      const list = getCatalog();
       if (!list.length) return;
       const unseen = list.filter((i) => !state.visited.has(i.id));
       const pool = unseen.length ? unseen : list;
@@ -211,10 +379,13 @@
     });
 
     els.exportDraftBtn.addEventListener("click", () => {
+      const today = new Date().toISOString().slice(0, 10);
       const sample = {
         id: "new-site-id",
         name: "新網站名稱",
-        type: "工具",
+        type: "遊戲",
+        subType: "鐵路探索",
+        addedAt: today,
         tags: ["免安裝", "靜態頁"],
         summary: "一句說明用途。",
         url: "https://example.com"
@@ -223,7 +394,9 @@
     });
 
     loadVisited();
+    renderRecentStrip();
     renderTypeFilters();
+    renderSubTypeFilters();
     renderGrid();
   </script>
 </body>
