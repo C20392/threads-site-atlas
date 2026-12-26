@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>脆上網站圖鑑</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-title">脆上網站圖鑑</span>
+        <span class="brand-tag">索引</span>
+      </div>
+      <button id="menuBtn" class="menu-btn" type="button" aria-label="開啟選單">☰ 選單</button>
+    </div>
+    <nav id="navDrawer" class="nav-drawer open" aria-label="主選單">
+      <button class="nav-btn active" data-view="atlas" type="button">圖鑑總覽</button>
+      <button class="nav-btn" data-view="panel" type="button">控制面板</button>
+      <button class="nav-btn" data-view="guide" type="button">收錄說明</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- 圖鑑總覽 -->
+    <section id="viewAtlas" class="view active">
+      <div class="hero">
+        <h1>脆上網站圖鑑</h1>
+        <p>收錄模擬器、查詢工具、單檔互動頁與網頁小遊戲，按類型或關鍵字快速翻閱。</p>
+        <div class="hero-actions">
+          <button id="randomBtn" class="btn-primary" type="button">隨機開一個未看過</button>
+          <span id="statsText" class="stats-pill">載入中...</span>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <input id="searchInput" type="search" placeholder="搜尋名稱、標籤或簡介..." />
+        <div id="typeFilters" class="type-filters" role="group" aria-label="類型篩選"></div>
+      </div>
+
+      <div id="catalogGrid" class="grid"></div>
+    </section>
+
+    <!-- 控制面板 -->
+    <section id="viewPanel" class="view">
+      <div class="panel">
+        <h2>控制面板</h2>
+        <p>管理本地瀏覽紀錄與預設篩選，不依賴外部計數器。</p>
+        <div class="action-row">
+          <button id="clearVisitedBtn" class="btn-ghost" type="button">清除已看過紀錄</button>
+          <button id="exportDraftBtn" class="btn-secondary" type="button">產生新增項目 JSON</button>
+        </div>
+        <textarea id="draftOutput" class="draft-box" rows="6" readonly placeholder="按「產生新增項目 JSON」後可複製到 data.js"></textarea>
+      </div>
+    </section>
+
+    <!-- 收錄說明 -->
+    <section id="viewGuide" class="view">
+      <div class="panel">
+        <h2>收錄說明</h2>
+        <p>在 <code>data.js</code> 的 <code>SITE_CATALOG</code> 新增一筆物件即可擴充，<code>type</code> 可填「模擬」、「查詢」、「工具」或「遊戲」。</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="./data.js"></script>
+  <script>
+    const VISITED_KEY = "threads_site_atlas_visited_v1";
+
+    const state = {
+      type: "全部",
+      query: "",
+      visited: new Set()
+    };
+
+    const els = {
+      menuBtn: document.getElementById("menuBtn"),
+      navDrawer: document.getElementById("navDrawer"),
+      viewAtlas: document.getElementById("viewAtlas"),
+      viewPanel: document.getElementById("viewPanel"),
+      viewGuide: document.getElementById("viewGuide"),
+      randomBtn: document.getElementById("randomBtn"),
+      statsText: document.getElementById("statsText"),
+      searchInput: document.getElementById("searchInput"),
+      typeFilters: document.getElementById("typeFilters"),
+      catalogGrid: document.getElementById("catalogGrid"),
+      clearVisitedBtn: document.getElementById("clearVisitedBtn"),
+      exportDraftBtn: document.getElementById("exportDraftBtn"),
+      draftOutput: document.getElementById("draftOutput")
+    };
+
+    function loadVisited() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(VISITED_KEY) || "[]");
+        if (Array.isArray(raw)) state.visited = new Set(raw);
+      } catch (_) {}
+    }
+
+    function saveVisited() {
+      try {
+        localStorage.setItem(VISITED_KEY, JSON.stringify([...state.visited]));
+      } catch (_) {}
+    }
+
+    function getFilteredItems() {
+      const q = state.query.trim().toLowerCase();
+      return (window.SITE_CATALOG || []).filter((item) => {
+        const matchType = state.type === "全部" || item.type === state.type;
+        const hay = [item.name, item.type, item.summary, ...(item.tags || [])]
+          .join(" ")
+          .toLowerCase();
+        const matchQuery = !q || hay.includes(q);
+        return matchType && matchQuery;
+      });
+    }
+
+    function renderTypeFilters() {
+      const types = ["全部", ...new Set((window.SITE_CATALOG || []).map((i) => i.type))];
+      els.typeFilters.innerHTML = types
+        .map(
+          (t) =>
+            `<button class="chip ${state.type === t ? "active" : ""}" type="button" data-type="${t}">${t}</button>`
+        )
+        .join("");
+
+      els.typeFilters.querySelectorAll(".chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.type = btn.dataset.type;
+          renderTypeFilters();
+          renderGrid();
+        });
+      });
+    }
+
+    function renderGrid() {
+      const items = getFilteredItems();
+      const total = (window.SITE_CATALOG || []).length;
+      els.statsText.textContent = `收錄 ${total} 項・已看過 ${state.visited.size} 項`;
+
+      if (!items.length) {
+        els.catalogGrid.innerHTML = `<div class="panel empty">找不到符合條件的網站。</div>`;
+        return;
+      }
+
+      els.catalogGrid.innerHTML = items
+        .map((item) => {
+          const seen = state.visited.has(item.id);
+          const tagsHtml = (item.tags || []).map((t) => `<span class="tag">${t}</span>`).join("");
+          return `
+            <article class="card">
+              <div class="card-top">
+                <span class="type-badge">${item.type}</span>
+                ${seen ? '<span class="seen-badge">已看過</span>' : ""}
+              </div>
+              <h3>${item.name}</h3>
+              <p>${item.summary}</p>
+              <div class="tags">${tagsHtml}</div>
+              <a class="open-link" href="${item.url}" target="_blank" rel="noopener noreferrer" data-id="${item.id}">
+                開啟網站
+              </a>
+            </article>
+          `;
+        })
+        .join("");
+
+      els.catalogGrid.querySelectorAll(".open-link").forEach((link) => {
+        link.addEventListener("click", () => {
+          state.visited.add(link.dataset.id);
+          saveVisited();
+          renderGrid();
+        });
+      });
+    }
+
+    function switchView(view) {
+      els.viewAtlas.classList.toggle("active", view === "atlas");
+      els.viewPanel.classList.toggle("active", view === "panel");
+      els.viewGuide.classList.toggle("active", view === "guide");
+      document.querySelectorAll(".nav-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.view === view);
+      });
+    }
+
+    els.menuBtn.addEventListener("click", () => els.navDrawer.classList.toggle("open"));
+    document.querySelectorAll(".nav-btn").forEach((b) =>
+      b.addEventListener("click", () => switchView(b.dataset.view))
+    );
+
+    els.searchInput.addEventListener("input", (e) => {
+      state.query = e.target.value;
+      renderGrid();
+    });
+
+    els.randomBtn.addEventListener("click", () => {
+      const list = window.SITE_CATALOG || [];
+      if (!list.length) return;
+      const unseen = list.filter((i) => !state.visited.has(i.id));
+      const pool = unseen.length ? unseen : list;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      state.visited.add(picked.id);
+      saveVisited();
+      renderGrid();
+      window.open(picked.url, "_blank", "noopener,noreferrer");
+    });
+
+    els.clearVisitedBtn.addEventListener("click", () => {
+      state.visited.clear();
+      saveVisited();
+      renderGrid();
+    });
+
+    els.exportDraftBtn.addEventListener("click", () => {
+      const sample = {
+        id: "new-site-id",
+        name: "新網站名稱",
+        type: "工具",
+        tags: ["免安裝", "靜態頁"],
+        summary: "一句說明用途。",
+        url: "https://example.com"
+      };
+      els.draftOutput.value = JSON.stringify(sample, null, 2) + ",";
+    });
+
+    loadVisited();
+    renderTypeFilters();
+    renderGrid();
+  </script>
+</body>
+</html>
