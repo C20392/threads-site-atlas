@@ -28,5 +28,16 @@ window.SITE_CATALOG = [
     tags: ["鐵路", "資訊", "捷運" ],
     summary: "可以查看台灣的鐵路資訊。",
     url: "https://railisland.tw"
+  },
+  {
+    id: "minorinhktaxi",
+    name: "minorinhktaxi",
+    type: "遊戲",
+    subType: "駕駛",
+    cover: "",
+    addedAt: "2026-12-26",
+    tags: ["的士", "香港", "駕駛" ],
+    summary: "以香港島街道與接單為主題的駕駛模擬小遊戲。",
+    url: "https://minorinhktaxi.github.io/full.html?v=148fc56987da7a0b#taxi-quick"
   }
 ];
